@@ -28,6 +28,7 @@ using CoreCms.Net.Utility.Extensions;
 using CoreCms.Net.Utility.Helper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
+using NETCore.Encrypt;
 using SqlSugar;
 
 
@@ -618,9 +619,17 @@ namespace CoreCms.Net.Services
                 //用户标识
                 var identity = new ClaimsIdentity(JwtBearerDefaults.AuthenticationScheme);
                 identity.AddClaims(claims);
+
+
+                //返回处理结果集
+                var auth = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
+                //对token进行非对称加密
+                auth.token = EncryptProvider.AESEncrypt(auth.token, AppSettingsConstVars.JwtConfigSecretKey);
+
+
                 jm.status = true;
                 jm.msg = "注册成功";
-                jm.data = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
+                jm.data = auth;
                 //录入登录日志
                 var log = new CoreCmsUserLog();
                 log.userId = userInfo.id;

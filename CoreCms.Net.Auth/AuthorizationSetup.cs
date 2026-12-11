@@ -24,6 +24,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using NETCore.Encrypt;
 
 namespace CoreCms.Net.Auth
 {
@@ -108,17 +109,33 @@ namespace CoreCms.Net.Auth
                      OnAuthenticationFailed = context =>
                      {
                          var token = context.Request.Headers["Authorization"].ObjectToString().Replace("Bearer ", "");
-                         var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(token);
-
-                         if (jwtToken.Issuer != issuer)
+                         //var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(token);
+                         if (!string.IsNullOrEmpty(token.Trim()))
                          {
-                             context.Response.Headers.Append("Token-Error-Iss", "issuer is wrong!");
+                             var jwtTokenModel = EncryptProvider.AESDecrypt(token, AppSettingsConstVars.JwtConfigSecretKey);
+                             var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(jwtTokenModel);
+                             var claimsIdentity = new ClaimsIdentity(jwtToken.Claims);
+                             var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
+                             var userid = claimsPrincipal?.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Jti)?.Value; //登录时存入claims的用户唯一标识
+
+                             if (jwtToken.Issuer != issuer)
+                             {
+                                 context.Response.Headers.Append("Token-Error-Iss", "issuer is wrong!");
+                             }
+
+                             if (jwtToken.Audiences.FirstOrDefault() != audience)
+                             {
+                                 context.Response.Headers.Append("Token-Error-Aud", "Audience is wrong!");
+                             }
+
+                         }
+                         else
+                         {
+
+                             context.Response.Headers.Append("Token-Error-Token", "authorization decryption failure!");
                          }
 
-                         if (jwtToken.Audiences.FirstOrDefault() != audience)
-                         {
-                             context.Response.Headers.Append("Token-Error-Aud", "Audience is wrong!");
-                         }
+                        
 
                          // 如果过期，则把<是否过期>添加到，返回头信息中
                          if (context.Exception.GetType() == typeof(SecurityTokenExpiredException))
@@ -213,16 +230,29 @@ namespace CoreCms.Net.Auth
                      OnAuthenticationFailed = context =>
                      {
                          var token = context.Request.Headers["Authorization"].ObjectToString().Replace("Bearer ", "");
-                         var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(token);
-
-                         if (jwtToken.Issuer != issuer)
+                         //var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(token);
+                         if (!string.IsNullOrEmpty(token.Trim()))
                          {
-                             context.Response.Headers.Append("Token-Error-Iss", "issuer is wrong!");
+                             var jwtTokenModel = EncryptProvider.AESDecrypt(token, AppSettingsConstVars.JwtConfigSecretKey);
+                             var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(jwtTokenModel);
+                             var claimsIdentity = new ClaimsIdentity(jwtToken.Claims);
+                             var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
+                             var userid = claimsPrincipal?.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Jti)?.Value; //登录时存入claims的用户唯一标识
+
+                             if (jwtToken.Issuer != issuer)
+                             {
+                                 context.Response.Headers.Append("Token-Error-Iss", "issuer is wrong!");
+                             }
+
+                             if (jwtToken.Audiences.FirstOrDefault() != audience)
+                             {
+                                 context.Response.Headers.Append("Token-Error-Aud", "Audience is wrong!");
+                             }
                          }
-
-                         if (jwtToken.Audiences.FirstOrDefault() != audience)
+                         else
                          {
-                             context.Response.Headers.Append("Token-Error-Aud", "Audience is wrong!");
+
+                             context.Response.Headers.Append("Token-Error-Token", "authorization decryption failure!");
                          }
 
                          // 如果过期，则把<是否过期>添加到，返回头信息中

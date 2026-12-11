@@ -31,6 +31,7 @@ using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
+using NETCore.Encrypt;
 
 namespace CoreCms.Net.Web.Admin.Controllers
 {
@@ -124,13 +125,20 @@ namespace CoreCms.Net.Web.Admin.Controllers
                 var identity = new ClaimsIdentity(JwtBearerDefaults.AuthenticationScheme);
                 identity.AddClaims(claims);
 
-                var token = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
+                //var token = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
+
+
+                //返回处理结果集
+                var auth = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
+                //对token进行非对称加密
+                auth.token = EncryptProvider.AESEncrypt(auth.token, AppSettingsConstVars.JwtConfigSecretKey);
+
 
                 jm.code = 0;
                 jm.msg = "认证成功";
                 jm.data = new
                 {
-                    token,
+                    token = auth,
                     loginUrl = "Panel.html"
                 };
 
@@ -169,71 +177,5 @@ namespace CoreCms.Net.Web.Admin.Controllers
             }
 
         }
-
-        /// <summary>
-        /// 请求刷新Token（以旧换新）
-        /// </summary>
-        /// <param name="token"></param>
-        /// <returns></returns>
-        [HttpPost]
-        [Route("RefreshToken")]
-        public async Task<AdminUiCallBack> RefreshToken(string token = "")
-        {
-            var jm = new AdminUiCallBack();
-            if (string.IsNullOrEmpty(token))
-            {
-                jm.code = 1001;
-                jm.msg = "token无效，请重新登录！";
-                return jm;
-            }
-            var tokenModel = JwtHelper.SerializeJwt(token);
-            if (tokenModel != null && tokenModel.Uid > 0)
-            {
-                var user = await _sysUserServices.QueryByIdAsync(tokenModel.Uid);
-                if (user != null)
-                {
-                    var userRoles = await _sysUserServices.GetUserRoleNameStr(user.userName, user.passWord);
-                    //如果是基于用户的授权策略，这里要添加用户;如果是基于角色的授权策略，这里要添加角色
-                    var claims = new List<Claim> {
-                        new Claim(ClaimTypes.Name, user.userName),
-                        new Claim(JwtRegisteredClaimNames.Jti, tokenModel.Uid.ObjectToString()),
-                        new Claim(ClaimTypes.Expiration, DateTime.Now.AddSeconds(_permissionRequirement.Expiration.TotalSeconds).ToString()) };
-                    claims.AddRange(userRoles.Split(',').Select(s => new Claim(ClaimTypes.Role, s)));
-
-                    //用户标识
-                    var identity = new ClaimsIdentity(JwtBearerDefaults.AuthenticationScheme);
-                    identity.AddClaims(claims);
-
-                    var refreshToken = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
-                    jm.code = 0;
-                    jm.msg = "认证成功";
-                    jm.data = refreshToken;
-
-
-                    //插入登录日志
-                    var log = new SysLoginRecord();
-                    log.username = user.userName;
-                    if (_httpContextAccessor.HttpContext != null)
-                    {
-                        if (_httpContextAccessor.HttpContext.Connection.RemoteIpAddress != null)
-                        {
-                            log.ip = _httpContextAccessor.HttpContext.Connection.RemoteIpAddress.MapToIPv4().ToString();
-                        }
-                        log.os = RuntimeInformation.OSDescription;
-                        log.browser = _httpContextAccessor.HttpContext.Request.Headers[HeaderNames.UserAgent];
-                    }
-
-                    log.operType = (int)GlobalEnumVars.LoginRecordType.刷新Token;
-                    log.createTime = DateTime.Now;
-                    await _sysLoginRecordRepository.InsertAsync(log);
-
-                    return jm;
-                }
-            }
-            jm.code = 1001;
-            jm.msg = "token无效，请重新登录！";
-            return jm;
-        }
-
     }
 }
