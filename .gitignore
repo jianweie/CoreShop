@@ -372,3 +372,6 @@ unpackage/
 CoreCms.Net.Web.Admin/wwwroot/upload
 
 .qoder/
+/DemoConfig/
+/docs/
+/AGENTS.md
