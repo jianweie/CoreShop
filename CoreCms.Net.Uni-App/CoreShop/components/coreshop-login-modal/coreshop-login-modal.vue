@@ -34,7 +34,8 @@
                     </view>
                     <view class="u-flex u-row-between u-padding-left-30 u-padding-right-30">
                         <u-button @click="closeAuth">暂不授权</u-button>
-                        <u-button type="success" :disabled="isDisabled" v-if="isDisabled">确定授权</u-button>
+                        <u-button v-if="requiresExplicitWechatLogin" type="success" :disabled="isDisabled" @click="doToken(true)">微信登录</u-button>
+                        <u-button v-else-if="isDisabled" type="success" :disabled="isDisabled">确定授权</u-button>
                         <u-button type="success" open-type="getPhoneNumber" @getphonenumber="getPhoneNumber" v-else>确定授权</u-button>
                     </view>
                 </view>
@@ -71,6 +72,7 @@
         computed: {
             ...mapState({
                 showLoginTip: state => state.showLoginTip,
+                automaticLoginPaused: state => state.automaticLoginPaused,
                 sessionAuthId: state => state.sessionAuthId,
                 hasLogin: state => state.hasLogin,
             }),
@@ -79,6 +81,12 @@
             },
             shopName() {
                 return this.$store.state.config.shopName;
+            },
+            requiresExplicitWechatLogin() {
+                // #ifdef MP-WEIXIN
+                if (this.automaticLoginPaused && !this.sessionAuthId) return true;
+                // #endif
+                return false;
             },
             showLogin: {
                 get() {
@@ -104,7 +112,7 @@
             //var token = this.$db.get('userToken');
             if (Object.keys(userInfo).length != 0) {
                 console.log("获取到store.state用户数据");
-            } else {
+            } else if (!this.automaticLoginPaused) {
                 _this.doToken();
             }
             // #endif
@@ -123,18 +131,21 @@
         //    }
         //},
         methods: {
-            doToken() {
+            doToken(explicit = false) {
                 const _this = this
+                const token = this.$db.get('userToken');
                 console.log("重新获取用户数据");
                 _this.getCode(function (code) {
                     var data = {
                         code: code
                     }
                     _this.$u.api.onLogin(data).then(res => {
+                        if (_this.$db.get('userToken') !== token || (!explicit && _this.automaticLoginPaused)) return;
                         if (res.status) {
                             if (res.data.auth) {
                                 _this.$db.set('userToken', res.data.auth.token)
                                 _this.$store.commit('hasLogin', true);
+                                if (explicit) _this.showLogin = false;
                             }
                             if (res.data.user) {
                                 _this.$store.commit('userInfo', res.data.user);

@@ -565,14 +565,22 @@ namespace CoreCms.Net.Web.WebApi.Controllers
         /// </summary>
         /// <returns></returns>
         [HttpPost]
-        public WebApiCallBack LogOut()
+        [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+        public async Task<ActionResult<WebApiCallBack>> LogOut()
         {
+            if (!await TokenRevocation.RevokeCurrentAsync(HttpContext))
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new WebApiCallBack { status = false, msg = "服务端退出未确认，请重试。" });
+            }
+
             var jm = new WebApiCallBack
             {
                 status = true,
                 data = new
                 {
-                    token = "", //直接前端删除token-无为而治
+                    token = "",
+                    sessionEnded = true
                 }
             };
 

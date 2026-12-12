@@ -18,7 +18,7 @@
         <!--按钮-->
         <view class="coreshop-bg-white coreshop-footer-fixed coreshop-foot-padding-bottom">
             <view class="flex u-padding-20 flex-direction">
-                <u-button :custom-style="customStyle" type="error" size="medium" @click="logOff">重新登录</u-button>
+                <u-button :custom-style="customStyle" type="error" size="medium" :loading="loggingOut" @click="logOff">退出登录</u-button>
             </view>
         </view>
     </view>
@@ -29,6 +29,7 @@
     export default {
         data() {
             return {
+                loggingOut: false,
                 customStyle: {
                     width: '100%',
                 }
@@ -98,8 +99,35 @@
 
             // 退出登录
             logOff() {
-                this.$common.modelShow('退出', '确认退出登录吗?', () => {
+                if (this.loggingOut) return;
+                const token = this.$db.get('userToken');
+                this.$common.modelShow('退出', '确认退出登录吗?', async () => {
+                    if (this.loggingOut || this.$db.get('userToken') !== token) return;
+                    this.loggingOut = true;
+                    let sessionEnded = !token;
+                    try {
+                        if (token) {
+                            const response = await this.$u.api.logout(token);
+                            sessionEnded = response && response.status && response.data && response.data.sessionEnded === true;
+                        }
+                    } catch (response) {
+                        sessionEnded = response && response.statusCode === 401 && response.data && response.data.sessionEnded === true;
+                    } finally {
+                        this.loggingOut = false;
+                    }
+
+                    if (this.$db.get('userToken') !== token) return;
+                    if (!sessionEnded) {
+                        this.$u.toast('服务端退出未确认，请重试');
+                        return;
+                    }
+
+                    this.$store.commit('pauseAutomaticLogin');
                     this.$db.del('userToken')
+                    this.$store.commit('hasLogin', false);
+                    this.$store.commit('userInfo', {});
+                    this.$store.commit('sessionAuthId', '');
+                    this.$store.commit('showLoginTip', false);
                     uni.reLaunch({
                         url: '/pages/index/default/default'
                     })

@@ -34,6 +34,12 @@ namespace CoreCms.Net.Auth.Policys
         }
         protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
         {
+            if (Context.Features.Get<TokenRevocation.RevocationStoreUnavailable>() != null)
+            {
+                Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
+
             Response.ContentType = "application/json";
             //Response.StatusCode = StatusCodes.Status401Unauthorized;
             //await Response.WriteAsync(JsonConvert.SerializeObject(new ApiResponse(StatusCode.CODE401)));

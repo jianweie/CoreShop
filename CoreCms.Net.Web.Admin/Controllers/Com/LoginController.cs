@@ -31,7 +31,6 @@ using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
-using NETCore.Encrypt;
 
 namespace CoreCms.Net.Web.Admin.Controllers
 {
@@ -39,7 +38,6 @@ namespace CoreCms.Net.Web.Admin.Controllers
     /// 用户授权登录
     /// </summary>
     [Route("api/[controller]/[action]")]
-    [AllowAnonymous]
     public class LoginController : ControllerBase
     {
         private readonly PermissionRequirement _permissionRequirement;
@@ -74,6 +72,7 @@ namespace CoreCms.Net.Web.Admin.Controllers
         /// <param name="model"></param>
         /// <returns></returns>
         [HttpPost]
+        [AllowAnonymous]
         public async Task<AdminUiCallBack> GetJwtToken([FromBody] FMLogin model)
         {
             var jm = new AdminUiCallBack();
@@ -129,9 +128,7 @@ namespace CoreCms.Net.Web.Admin.Controllers
 
 
                 //返回处理结果集
-                var auth = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
-                //对token进行非对称加密
-                auth.token = EncryptProvider.AESEncrypt(auth.token, AppSettingsConstVars.JwtConfigSecretKey);
+                var auth = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement, encrypt: true);
 
 
                 jm.code = 0;
@@ -176,6 +173,19 @@ namespace CoreCms.Net.Web.Admin.Controllers
                 return jm;
             }
 
+        }
+
+        [HttpPost]
+        [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+        public async Task<ActionResult<AdminUiCallBack>> LogOut()
+        {
+            if (!await TokenRevocation.RevokeCurrentAsync(HttpContext))
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new AdminUiCallBack { code = 1, msg = "服务端退出未确认，请重试。" });
+            }
+
+            return new AdminUiCallBack { code = 0, msg = "退出成功", data = new { sessionEnded = true } };
         }
     }
 }

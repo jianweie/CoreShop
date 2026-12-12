@@ -1,5 +1,6 @@
 import Vue from 'vue'
 import Vuex from 'vuex'
+import * as db from '@/common/utils/dbHelper.js'
 
 Vue.use(Vuex)
 
@@ -17,6 +18,7 @@ const store = new Vuex.Store({
         searchFixed: false,//搜索框样式
         showLoginTip: false,//显示登录框
         hasLogin: false,//存储用户当前是否登录，作为切换特效使用
+        automaticLoginPaused: Boolean(db.get('automaticLoginPaused')),
         userShip: {}, //地区信息
         userInfo: {}, //用户信息存储
         invoice: {}, //发票信息
@@ -48,6 +50,14 @@ const store = new Vuex.Store({
         },
         hasLogin(state, payload) {
             state.hasLogin = payload
+            if (payload && state.automaticLoginPaused) {
+                state.automaticLoginPaused = false
+                db.del('automaticLoginPaused')
+            }
+        },
+        pauseAutomaticLogin(state) {
+            state.automaticLoginPaused = true
+            db.set('automaticLoginPaused', true)
         },
         userShip(state, userShip) {
             state.userShip = userShip

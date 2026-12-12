@@ -28,7 +28,6 @@ using CoreCms.Net.Utility.Extensions;
 using CoreCms.Net.Utility.Helper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
-using NETCore.Encrypt;
 using SqlSugar;
 
 
@@ -622,9 +621,7 @@ namespace CoreCms.Net.Services
 
 
                 //返回处理结果集
-                var auth = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement);
-                //对token进行非对称加密
-                auth.token = EncryptProvider.AESEncrypt(auth.token, AppSettingsConstVars.JwtConfigSecretKey);
+                var auth = JwtToken.BuildJwtToken(claims.ToArray(), _permissionRequirement, encrypt: true);
 
 
                 jm.status = true;

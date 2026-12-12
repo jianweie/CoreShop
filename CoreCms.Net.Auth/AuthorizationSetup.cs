@@ -10,21 +10,19 @@
 
 using System;
 using System.Collections.Generic;
-using System.IdentityModel.Tokens.Jwt;
-using System.Linq;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using CoreCms.Net.Auth.Policys;
 using CoreCms.Net.Configuration;
-using CoreCms.Net.Utility.Extensions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
-using NETCore.Encrypt;
+using Microsoft.Net.Http.Headers;
 
 namespace CoreCms.Net.Auth
 {
@@ -99,52 +97,7 @@ namespace CoreCms.Net.Auth
              .AddJwtBearer(o =>
              {
                  o.TokenValidationParameters = tokenValidationParameters;
-                 o.Events = new JwtBearerEvents
-                 {
-                     OnChallenge = context =>
-                     {
-                         context.Response.Headers.Append("Token-Error", context.ErrorDescription);
-                         return Task.CompletedTask;
-                     },
-                     OnAuthenticationFailed = context =>
-                     {
-                         var token = context.Request.Headers["Authorization"].ObjectToString().Replace("Bearer ", "");
-                         //var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(token);
-                         if (!string.IsNullOrEmpty(token.Trim()))
-                         {
-                             var jwtTokenModel = EncryptProvider.AESDecrypt(token, AppSettingsConstVars.JwtConfigSecretKey);
-                             var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(jwtTokenModel);
-                             var claimsIdentity = new ClaimsIdentity(jwtToken.Claims);
-                             var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
-                             var userid = claimsPrincipal?.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Jti)?.Value; //登录时存入claims的用户唯一标识
-
-                             if (jwtToken.Issuer != issuer)
-                             {
-                                 context.Response.Headers.Append("Token-Error-Iss", "issuer is wrong!");
-                             }
-
-                             if (jwtToken.Audiences.FirstOrDefault() != audience)
-                             {
-                                 context.Response.Headers.Append("Token-Error-Aud", "Audience is wrong!");
-                             }
-
-                         }
-                         else
-                         {
-
-                             context.Response.Headers.Append("Token-Error-Token", "authorization decryption failure!");
-                         }
-
-                        
-
-                         // 如果过期，则把<是否过期>添加到，返回头信息中
-                         if (context.Exception.GetType() == typeof(SecurityTokenExpiredException))
-                         {
-                             context.Response.Headers.Append("Token-Expired", "true");
-                         }
-                         return Task.CompletedTask;
-                     }
-                 };
+                  o.Events = CreateTokenEvents();
              })
              .AddScheme<AuthenticationSchemeOptions, ApiResponseForAdminHandler>(nameof(ApiResponseForAdminHandler), o => { });
 
@@ -220,49 +173,7 @@ namespace CoreCms.Net.Auth
              .AddJwtBearer(o =>
              {
                  o.TokenValidationParameters = tokenValidationParameters;
-                 o.Events = new JwtBearerEvents
-                 {
-                     OnChallenge = context =>
-                     {
-                         context.Response.Headers.Append("Token-Error", context.ErrorDescription);
-                         return Task.CompletedTask;
-                     },
-                     OnAuthenticationFailed = context =>
-                     {
-                         var token = context.Request.Headers["Authorization"].ObjectToString().Replace("Bearer ", "");
-                         //var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(token);
-                         if (!string.IsNullOrEmpty(token.Trim()))
-                         {
-                             var jwtTokenModel = EncryptProvider.AESDecrypt(token, AppSettingsConstVars.JwtConfigSecretKey);
-                             var jwtToken = (new JwtSecurityTokenHandler()).ReadJwtToken(jwtTokenModel);
-                             var claimsIdentity = new ClaimsIdentity(jwtToken.Claims);
-                             var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
-                             var userid = claimsPrincipal?.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Jti)?.Value; //登录时存入claims的用户唯一标识
-
-                             if (jwtToken.Issuer != issuer)
-                             {
-                                 context.Response.Headers.Append("Token-Error-Iss", "issuer is wrong!");
-                             }
-
-                             if (jwtToken.Audiences.FirstOrDefault() != audience)
-                             {
-                                 context.Response.Headers.Append("Token-Error-Aud", "Audience is wrong!");
-                             }
-                         }
-                         else
-                         {
-
-                             context.Response.Headers.Append("Token-Error-Token", "authorization decryption failure!");
-                         }
-
-                         // 如果过期，则把<是否过期>添加到，返回头信息中
-                         if (context.Exception.GetType() == typeof(SecurityTokenExpiredException))
-                         {
-                             context.Response.Headers.Append("Token-Expired", "true");
-                         }
-                         return Task.CompletedTask;
-                     }
-                 };
+                  o.Events = CreateTokenEvents();
              })
              .AddScheme<AuthenticationSchemeOptions, ApiResponseForClientHandler>(nameof(ApiResponseForClientHandler), o => { });
 
@@ -273,5 +184,66 @@ namespace CoreCms.Net.Auth
         }
 
 
+        private static JwtBearerEvents CreateTokenEvents()
+        {
+            return new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var authorization = context.Request.Headers[HeaderNames.Authorization].ToString();
+                    const string prefix = "Bearer ";
+                    if (!authorization.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Task.CompletedTask;
+                    }
+
+                    var token = authorization[prefix.Length..].Trim();
+                    if (token.Length == 0)
+                    {
+                        return Task.CompletedTask;
+                    }
+
+                    try
+                    {
+                        context.Token = JwtToken.Unwrap(token);
+                        if (string.IsNullOrWhiteSpace(context.Token))
+                        {
+                            context.Fail("访问令牌解密失败。");
+                        }
+                    }
+                    catch (Exception error) when (error is FormatException or CryptographicException or ArgumentException)
+                    {
+                        context.Fail("访问令牌解密失败。");
+                    }
+
+                    return Task.CompletedTask;
+                },
+                OnTokenValidated = TokenRevocation.CheckAsync,
+                OnChallenge = context =>
+                {
+                    if (context.HttpContext.Features.Get<TokenRevocation.RevocationStoreUnavailable>() != null)
+                    {
+                        context.HandleResponse();
+                        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    }
+                    else if (context.AuthenticateFailure is TokenRevocation.RevokedTokenException or SecurityTokenExpiredException)
+                    {
+                        context.HandleResponse();
+                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        context.Response.Headers[HeaderNames.WWWAuthenticate] = "Bearer";
+                        return context.Response.WriteAsJsonAsync(new { sessionEnded = true });
+                    }
+                    return Task.CompletedTask;
+                },
+                OnAuthenticationFailed = context =>
+                {
+                    if (context.Exception is SecurityTokenExpiredException)
+                    {
+                        context.Response.Headers.Append("Token-Expired", "true");
+                    }
+                    return Task.CompletedTask;
+                }
+            };
+        }
     }
 }

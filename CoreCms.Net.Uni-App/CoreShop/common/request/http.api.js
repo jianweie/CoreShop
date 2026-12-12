@@ -19,7 +19,7 @@ const install = (Vue, vm) => {
     // 短信验证码登录
     let smsLogin = (params = {}) => vm.$u.post('/Api/User/SmsLogin', params, { method: 'user.smslogin', needToken: false });
     // 退出登录
-    let logout = (params = {}) => vm.$u.post('/Api/User/LogOut', params, { method: 'user.logout', needToken: true });
+    let logout = (token) => vm.$u.post('/Api/User/LogOut', {}, { Authorization: 'Bearer ' + token });
     // 获取首页幻灯片
     let slider = (params = {}) => vm.$u.post('/Api/Advert/GetAdvertList', params, { method: 'advert.getAdvertList', needToken: false });
     // 获取广告

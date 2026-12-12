@@ -16,6 +16,8 @@ using System.Security.Claims;
 using System.Text;
 using System.Threading.Tasks;
 using CoreCms.Net.Configuration;
+using CoreCms.Net.Auth.Policys;
+using Microsoft.AspNetCore.Http;
 using Microsoft.IdentityModel.Tokens;
 
 namespace CoreCms.Net.Auth
@@ -82,8 +84,9 @@ namespace CoreCms.Net.Auth
         /// 此方法用解码字符串token，并返回秘钥的信息对象
         /// </summary>
         /// <param name="token"></param>
+        /// <param name="context"></param>
         /// <returns></returns>
-        public static int GetUserIdBySecurityToken(string token)
+        public static async Task<int> GetUserIdBySecurityTokenAsync(string token, HttpContext context)
         {
             //读取配置文件
             var symmetricKeyAsBase64 = AppSettingsConstVars.JwtConfigSecretKey;
@@ -95,9 +98,7 @@ namespace CoreCms.Net.Auth
             try
             {
                 var tokenHandler = new JwtSecurityTokenHandler(); // 创建一个JwtSecurityTokenHandler类，用来后续操作
-                var jwtToken = tokenHandler.ReadToken(token) as JwtSecurityToken; // 将字符串token解码成token对象
-                if (jwtToken == null)
-                    return 0;
+                token = JwtToken.Unwrap(token);
                 var validationParameters = new TokenValidationParameters() // 生成验证token的参数
                 {
                     ValidateIssuerSigningKey = true,   //是否验证SecurityKey
@@ -110,10 +111,10 @@ namespace CoreCms.Net.Auth
                     ClockSkew = TimeSpan.FromSeconds(60),
                     RequireExpirationTime = true,
                 };
-                SecurityToken securityToken; // 接受解码后的token对象
-                var principal = tokenHandler.ValidateToken(token, validationParameters, out securityToken);
+                tokenHandler.ValidateToken(token, validationParameters, out var securityToken);
 
-                if (securityToken == null || string.IsNullOrEmpty(securityToken.Id))
+                if (context == null || securityToken == null || string.IsNullOrEmpty(securityToken.Id) ||
+                    !await TokenRevocation.IsActiveAsync(context, securityToken, validationParameters.ClockSkew))
                 {
                     return 0;
                 }

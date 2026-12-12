@@ -225,7 +225,7 @@ namespace CoreCms.Net.Services
             }
             else if (formModel.isLogin && !string.IsNullOrEmpty(token))
             {
-                var userId = TokenHelper.GetUserIdBySecurityToken(token);
+                var userId = await TokenHelper.GetUserIdBySecurityTokenAsync(token, _httpContextAccessor.HttpContext);
                 jm.otherData = userId;
                 if (userId <= 0)
                 {
@@ -355,7 +355,13 @@ namespace CoreCms.Net.Services
             var userId = 0;
             if (!string.IsNullOrEmpty(entity.token))
             {
-                userId = TokenHelper.GetUserIdBySecurityToken(entity.token);
+                userId = await TokenHelper.GetUserIdBySecurityTokenAsync(entity.token, _httpContextAccessor.HttpContext);
+                if (formModel.isLogin && userId <= 0)
+                {
+                    jm.msg = GlobalErrorCodeVars.Code14006;
+                    jm.data = new { needLogin = true };
+                    return jm;
+                }
             }
             //判断提交次数
             if (formModel.times > 0 && !string.IsNullOrEmpty(entity.token))
